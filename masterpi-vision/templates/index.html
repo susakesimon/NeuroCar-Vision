@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>MasterPi Vision</title>
+	<style>
+		:root {
+			--bg: #0b1020;
+			--card: #131a2e;
+			--text: #dfe7ff;
+			--muted: #9bb0d7;
+			--ok: #22c55e;
+			--bad: #ef4444;
+			--unknown: #6b7280;
+		}
+		* { box-sizing: border-box; }
+		body { margin: 0; background: var(--bg); color: var(--text); font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+		.container { max-width: 1100px; margin: 32px auto; padding: 0 16px; }
+		h1 { margin: 0 0 16px; font-size: 24px; }
+		.card { background: var(--card); border-radius: 16px; padding: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.25); }
+		.grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
+		@media (max-width: 920px) { .grid { grid-template-columns: 1fr; } }
+		.video { width: 100%; border-radius: 12px; background: #000; }
+		.row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+		select { background: #0f162c; color: var(--text); border: 1px solid #33406b; border-radius: 8px; padding: 8px 10px; }
+		.small { color: var(--muted); font-size: 12px; }
+		.pill { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 999px; border: 1px solid #2b365a; background: #0f162c; }
+		.dot { width: 10px; height: 10px; border-radius: 50%; }
+		.dot.ok { background: var(--ok); }
+		.dot.bad { background: var(--bad); }
+		.dot.unknown { background: var(--unknown); }
+		.kv { display: grid; grid-template-columns: 120px 1fr; gap: 8px; }
+		.kv div { padding: 6px 0; }
+	</style>
+</head>
+<body>
+	<div class="container">
+		<h1>MasterPi Vision</h1>
+		<div class="grid">
+			<div class="card">
+				<img class="video" src="/video" alt="Live video" />
+				<div class="row" style="margin-top:12px; justify-content: space-between;">
+					<div class="pill"><span id="status-dot" class="dot unknown"></span><span id="status-text">Offline</span></div>
+					<div class="small">Last updated: <span id="last-updated">—</span></div>
+				</div>
+			</div>
+			<div class="card">
+				<div class="row" style="margin-bottom:12px"><strong>Target sequence</strong></div>
+				<div class="row" style="margin-bottom:16px">
+					<select id="sel-0">
+						<option value="red">red</option>
+						<option value="green">green</option>
+						<option value="blue">blue</option>
+					</select>
+					<select id="sel-1">
+						<option value="red">red</option>
+						<option value="green">green</option>
+						<option value="blue">blue</option>
+					</select>
+					<select id="sel-2">
+						<option value="red">red</option>
+						<option value="green">green</option>
+						<option value="blue">blue</option>
+					</select>
+				</div>
+				<div class="kv">
+					<div>Target</div><div id="target">[red, green, blue]</div>
+					<div>Seen</div><div id="seen">[]</div>
+					<div>Match</div><div id="match">—</div>
+				</div>
+			</div>
+		</div>
+	</div>
+	<script>
+		async function setTarget(seq) {
+			try {
+				await fetch('/api/target', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({sequence: seq})});
+			} catch (e) { console.error(e); }
+		}
+		function updateSelectors(seq){
+			for(let i=0;i<3;i++){ document.getElementById('sel-'+i).value = seq[i] || 'red'; }
+		}
+		[0,1,2].forEach(i=>{
+			document.getElementById('sel-'+i).addEventListener('change', ()=>{
+				const seq=[document.getElementById('sel-0').value,document.getElementById('sel-1').value,document.getElementById('sel-2').value];
+				document.getElementById('target').textContent = '['+seq.join(', ')+']';
+				setTarget(seq);
+			});
+		});
+		function setStatus(status){
+			const dot = document.getElementById('status-dot');
+			const txt = document.getElementById('status-text');
+			dot.className='dot unknown';
+			if(status==='correct'){ dot.className='dot ok'; txt.textContent='Correct'; }
+			else if(status==='incorrect'){ dot.className='dot bad'; txt.textContent='Incorrect'; }
+			else if(status==='error'){ dot.className='dot unknown'; txt.textContent='Error'; }
+			else { dot.className='dot unknown'; txt.textContent='Offline'; }
+		}
+		async function poll(){
+			try{
+				const res = await fetch('/api/status');
+				const s = await res.json();
+				document.getElementById('seen').textContent = '['+(s.seen||[]).join(', ')+']';
+				document.getElementById('target').textContent = '['+(s.target||[]).join(', ')+']';
+				updateSelectors(s.target||['red','green','blue']);
+				document.getElementById('match').textContent = s.is_match===true?'true':(s.is_match===false?'false':'—');
+				document.getElementById('last-updated').textContent = s.last_updated? new Date(s.last_updated*1000).toLocaleTimeString() : '—';
+				setStatus(s.status||'offline');
+			} catch(e){ setStatus('offline'); }
+		}
+		setInterval(poll, 500);
+		poll();
+	</script>
+</body>
+</html>
+
+
+
